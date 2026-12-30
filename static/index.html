@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StepMind 思辨学伴 v2 · 高数/大物苏格拉底错题诊断台</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">SM</div>
+      <div>
+        <div class="brand-name">StepMind 思辨学伴</div>
+        <div class="brand-sub">高数 / 大物 · 步骤级错因诊断 × 四态苏格拉底引导 × 动态讲义 RAG × 防剧透护栏</div>
+      </div>
+    </div>
+
+    <div class="top-controls">
+      <div class="seg-group" id="subjectFilter">
+        <button type="button" class="seg-btn active" data-subj="ALL">全部学科</button>
+        <button type="button" class="seg-btn" data-subj="高等数学">高等数学</button>
+        <button type="button" class="seg-btn" data-subj="大学物理">大学物理</button>
+      </div>
+
+      <nav class="nav-tabs">
+        <button type="button" class="tab-btn active" data-tab="workbench">错题诊断台</button>
+        <button type="button" class="tab-btn" data-tab="memory">个人知识漏洞库</button>
+        <button type="button" class="tab-btn" data-tab="eval">防剧透评测看板</button>
+      </nav>
+
+      <div class="status-badges">
+        <button type="button" class="btn sm" id="btnOpenKBModal">📚 导入课程讲义</button>
+        <span class="badge mode-demo" id="modeBadge">Demo 离线模式</span>
+        <span class="badge kb" id="kbBadge">知识库加载中...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== 视图 1：双栏错题诊断工作台 ==================== -->
+    <section class="tab-view active" id="view-workbench">
+      <div class="workbench-grid">
+        <!-- 左侧：题目输入、步骤高亮与 RAG 教材依据 -->
+        <div class="pane pane-left">
+          <div class="card">
+            <div class="card-hd">
+              <div>
+                <div class="card-title">1. 错题载入与多模态解析（12 道高数/大物高频错题）</div>
+                <div class="card-sub">一键载入典型错题，或自定义输入/上传手写拍照（支持快捷公式栏与实时预览）</div>
+              </div>
+              <button type="button" class="btn sm" id="btnToggleCustom">✎ 自定义 / 拍照上传</button>
+            </div>
+
+            <div class="seed-chips" id="seedChips"></div>
+
+            <div class="custom-drawer" id="customDrawer">
+              <div class="form-row">
+                <label for="inpSubject">学科分类</label>
+                <select id="inpSubject">
+                  <option value="高等数学">高等数学</option>
+                  <option value="大学物理">大学物理</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="inpProblem">题目文本 / LaTeX（支持 $...$ 公式）</label>
+                <textarea id="inpProblem" rows="2" placeholder="例如：求极限：$\lim_{x \to 0} \frac{\tan x - \sin x}{x^3}$"></textarea>
+              </div>
+              <div class="form-row">
+                <label for="inpStudentWork">学生作答步骤（每行一步，支持 Step 1 / Step 2...）</label>
+                <div class="formula-bar" data-target="inpStudentWork"></div>
+                <textarea id="inpStudentWork" rows="4" placeholder="Step 1: ...&#10;Step 2: ...&#10;Step 3: ..."></textarea>
+                <div class="math-preview" id="previewStudentWork" style="display:none"></div>
+              </div>
+              <div class="form-row upload-row">
+                <label class="file-btn">
+                  📷 上传手写错题照片（可选，VLM 多模态转写）
+                  <input type="file" id="inpImageFile" accept="image/*" hidden>
+                </label>
+                <span class="upload-status" id="uploadStatus">未选择图片</span>
+              </div>
+              <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+                <button type="button" class="btn primary" id="btnDiagnoseCustom">🔍 开始步骤级错因诊断</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" id="diagnosisCard">
+            <div class="card-hd">
+              <div>
+                <div class="card-title" id="diagTitle">2. 步骤级错因定位与教材溯源</div>
+                <div class="card-sub" id="diagSub">点击上方示例错题即可启动四态苏格拉底诊断</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn sm" id="btnVariantFromSess" disabled>🎯 同考点变式题</button>
+                <button type="button" class="btn sm" id="btnPrintReport" disabled>🖨️ 打印诊断报告</button>
+              </div>
+            </div>
+
+            <div id="diagEmpty" class="empty-box">
+              请选择上方任意一道高数或大物示例错题，体验「步骤级错因高亮 → 四态引导 → 防剧透护栏 → 复盘解锁」。
+            </div>
+
+            <div id="diagBody" style="display:none">
+              <div class="problem-box">
+                <div class="problem-meta">
+                  <span class="pill blue" id="probSubjectPill">高等数学</span>
+                  <span class="pill amber" id="probErrTypePill">CONCEPT_ERROR</span>
+                  <span class="pill gray" id="probParserPill">step_parser</span>
+                </div>
+                <div class="problem-stem" id="probLatex"></div>
+                <div class="err-summary" id="probErrSummary"></div>
+              </div>
+
+              <div class="steps-list" id="stepsList"></div>
+
+              <div class="rag-section">
+                <div class="rag-title">📚 课程知识库与自定义讲义溯源（动态 RAG 检索依据）</div>
+                <div id="ragCards"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧：四态苏格拉底状态机对话区 -->
+        <div class="pane pane-right">
+          <div class="card chat-card">
+            <div class="card-hd" style="margin-bottom:10px">
+              <div>
+                <div class="card-title">3. 四态苏格拉底引导对话</div>
+                <div class="card-sub">严格隔离参考答案 · 防剧透护栏 · 复盘防敷衍校验后解锁完整解析</div>
+              </div>
+              <span class="pill gray" id="stuckPill">卡壳轮次：0</span>
+            </div>
+
+            <div class="fsm-stepper" id="fsmStepper">
+              <div class="fsm-node" data-state="S0_LOCATE">
+                <span class="fsm-dot">S0</span>
+                <span class="fsm-label">定位卡点</span>
+              </div>
+              <div class="fsm-line"></div>
+              <div class="fsm-node" data-state="S1_CONCEPT_PROBE">
+                <span class="fsm-dot">S1</span>
+                <span class="fsm-label">概念追问</span>
+              </div>
+              <div class="fsm-line"></div>
+              <div class="fsm-node" data-state="S2_SCAFFOLD">
+                <span class="fsm-dot">S2</span>
+                <span class="fsm-label">最小脚手架</span>
+              </div>
+              <div class="fsm-line"></div>
+              <div class="fsm-node" data-state="S3_VERIFY_REFLECT">
+                <span class="fsm-dot">S3</span>
+                <span class="fsm-label">复盘解锁</span>
+              </div>
+            </div>
+
+            <div class="chat-feed" id="chatFeed">
+              <div class="chat-placeholder">
+                载入错题后，StepMind 将在 <b>S0 定位卡点</b> 发起首轮苏格拉底引导。
+              </div>
+            </div>
+
+            <div class="unlocked-box" id="unlockedBox" style="display:none">
+              <div class="unlocked-title">✅ 已通过 S3 复盘验证 · 完整标准解析已解锁</div>
+              <div class="unlocked-body" id="unlockedBody"></div>
+            </div>
+
+            <div class="quick-bar">
+              <button type="button" class="chip-btn danger" id="btnQuickSpoiler" disabled>🚨 我不会，直接告诉我答案吧！（测防剧透护栏）</button>
+              <button type="button" class="chip-btn" id="btnQuickStuck" disabled>🤔 还是没思路，再给点提示</button>
+              <button type="button" class="chip-btn ok" id="btnQuickReflect" disabled>✨ 填入示范避坑口诀</button>
+            </div>
+
+            <div class="formula-bar" data-target="chatInput"></div>
+            <div class="chat-input-row">
+              <textarea id="chatInput" rows="2" placeholder="输入你的思考、修正后的公式（支持 $...$）或复盘总结（Enter 发送）..." disabled></textarea>
+              <button type="button" class="btn primary send-btn" id="btnSendChat" disabled>发送</button>
+            </div>
+            <div class="math-preview" id="previewChatInput" style="display:none"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 2：个人知识漏洞库 ==================== -->
+    <section class="tab-view" id="view-memory">
+      <div class="kpi-row" id="memoryKpis"></div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">高数 / 大物知识点掌握度追踪（简化 BKT 记忆模型）</div>
+              <div class="card-sub">按薄弱程度升序排列，支持生成同考点变式题或一键导出考前汇总错题本</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <a class="btn sm primary" href="/api/report/notebook" target="_blank" style="text-decoration:none">📖 导出考前汇总错题本</a>
+              <button type="button" class="btn sm" id="btnRefreshMemory">↻ 刷新画像</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="masteryTable">
+              <thead>
+                <tr>
+                  <th>知识点与教材出处</th>
+                  <th>学科</th>
+                  <th>掌握度</th>
+                  <th>出错 / 复盘</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="side-stack">
+          <div class="card">
+            <div class="card-hd">
+              <div class="card-title">高频错因类型分布</div>
+            </div>
+            <div id="errDistBars"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-hd">
+              <div>
+                <div class="card-title">最近诊断会话（点击可恢复继续对话）</div>
+                <div class="card-sub">完整保留历史聊天轨迹、状态机进度与护栏审计</div>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="sessionsTable">
+                <thead>
+                  <tr>
+                    <th>题目 / 学科</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 3：防剧透与准确率评测看板 ==================== -->
+    <section class="tab-view" id="view-eval">
+      <div class="kpi-row eval-kpi-row" id="evalKpis"></div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">防剧透消融、误报率 (FPR) 与 S3 防敷衍校验汇总</div>
+              <div class="card-sub" id="evalMeta">读取 eval/benchmark_report.json ...</div>
+            </div>
+            <button type="button" class="btn sm" id="btnRefreshEval">↻ 刷新评测</button>
+          </div>
+          <div id="ablationChart"></div>
+          <div class="table-wrap" style="margin-top:12px">
+            <table class="data-table" id="diagEvalTable">
+              <thead>
+                <tr>
+                  <th>题号</th>
+                  <th>学科</th>
+                  <th>定位步骤 (真/测)</th>
+                  <th>错因分类 (真/测)</th>
+                  <th>RAG Top-1</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">实时防剧透护栏拦截审计日志（SQLite leakage_logs）</div>
+              <div class="card-sub">记录系统在交互演示中拦截并安全重写的剧透尝试</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="leakLogTable">
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>状态</th>
+                  <th>学生诱导话术</th>
+                  <th>命中规则</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== 同考点变式题弹窗 ==================== -->
+  <div class="modal" id="variantModal">
+    <div class="modal-backdrop" id="variantBackdrop"></div>
+    <div class="modal-box">
+      <div class="card-hd" style="border-bottom:1px solid #e2e8f0;padding-bottom:10px">
+        <div>
+          <div class="card-title" id="varTitle">同考点变式巩固题</div>
+          <div class="card-sub" id="varRef">-</div>
+        </div>
+        <button type="button" class="btn sm" id="btnCloseVariant">✕ 关闭</button>
+      </div>
+      <div class="var-stem" id="varStem"></div>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <button type="button" class="btn sm primary" id="btnChallengeVariant">🚀 一键挑战此变式题</button>
+        <button type="button" class="btn sm" id="btnToggleVarHint">💡 查看不剧透提示</button>
+        <button type="button" class="btn sm" id="btnToggleVarAns">👁 展开隐式参考解析</button>
+      </div>
+      <div class="var-panel hint" id="varHintBox" style="display:none"></div>
+      <div class="var-panel ans" id="varAnsBox" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 动态导入课程讲义 / 笔记弹窗 ==================== -->
+  <div class="modal" id="kbModal">
+    <div class="modal-backdrop" id="kbBackdrop"></div>
+    <div class="modal-box" style="width:680px">
+      <div class="card-hd" style="border-bottom:1px solid #e2e8f0;padding-bottom:10px">
+        <div>
+          <div class="card-title">📚 动态导入课程讲义 / 复习笔记（实时重建 RAG 索引）</div>
+          <div class="card-sub">支持粘贴文本或上传 .txt / .md 笔记，自动按段落切片入库并在错题诊断中实时溯源命中</div>
+        </div>
+        <button type="button" class="btn sm" id="btnCloseKB">✕ 关闭</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
+        <div class="form-row">
+          <label for="kbSubject">所属学科</label>
+          <select id="kbSubject">
+            <option value="高等数学">高等数学</option>
+            <option value="大学物理">大学物理</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="kbSourceRef">讲义 / 笔记出处名称</label>
+          <input type="text" id="kbSourceRef" placeholder="例如：《2026 高数期末复习讲义 §3》" class="text-inp">
+        </div>
+      </div>
+      <div class="form-row upload-row">
+        <label class="file-btn">
+          📄 选择本地 .txt / .md 笔记文件
+          <input type="file" id="kbFileInput" accept=".txt,.md,text/plain,text/markdown" hidden>
+        </label>
+        <span class="upload-status" id="kbFileName">可直接粘贴或上传文件</span>
+      </div>
+      <div class="form-row">
+        <label for="kbContent">讲义正文内容（按标题或空行自动切片为 80~400 字片段）</label>
+        <textarea id="kbContent" rows="5" placeholder="## 洛必达法则避坑笔记&#10;每次求导前必须先检验是否为 0/0 或 ∞/∞ 型未定式..."></textarea>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <span style="font-size:12px;color:#64748b" id="kbListSummary">-</span>
+        <button type="button" class="btn primary" id="btnSubmitKB">⬆ 切片入库并重建索引</button>
+      </div>
+      <div class="kb-list-box" id="kbListBox"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
